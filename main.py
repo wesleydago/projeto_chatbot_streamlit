@@ -1,56 +1,55 @@
-# titulo
-# input do chat
-# o que fazer a cada mensagem:
-    # mostrar a mensagem que o usuario enviar
-    # pegar a pergunta e enviar para uma IA responder
-    # exibir a respota da IA na tela
+"""
+Chatbot com Streamlit e a API da OpenAI.
 
-# Vamos usar:
-    # Streamlit
-    # IA da OpenAI
-    # Para instalar usar o comando 'pip install streamlit openai'dentro do terminal
-
+Executar:  streamlit run main.py
+A chave da API fica em .streamlit/secrets.toml (veja o README).
+"""
 import streamlit as st
 from openai import OpenAI
 
-openai_api_key = st.secrets["OPENAI_API_KEY"]
-modelo_ia = OpenAI(api_key=openai_api_key)
+MODELO = "gpt-4o"
 
+st.title("💬 Projeto Chatbot")
 
-# Usar # para criar titulo
-st.write('# Projeto Chatbot')
+# Lê a chave da API dos secrets do Streamlit (nunca deixar a chave no código)
+try:
+    chave_api = st.secrets["OPENAI_API_KEY"]
+except Exception:
+    st.error(
+        "Chave da OpenAI não encontrada. Crie o arquivo `.streamlit/secrets.toml` "
+        'com a linha `OPENAI_API_KEY = "sua-chave"` e reinicie o app.'
+    )
+    st.stop()
 
-#Lista de mensagens
-if not 'lista_mensagens' in st.session_state:
+cliente = OpenAI(api_key=chave_api)
 
-    st.session_state['lista_mensagens'] = []
+# Histórico da conversa: fica guardado enquanto a página estiver aberta
+if "lista_mensagens" not in st.session_state:
+    st.session_state["lista_mensagens"] = []
 
+for mensagem in st.session_state["lista_mensagens"]:
+    st.chat_message(mensagem["role"]).write(mensagem["content"])
 
-#Campo para enviar a mensagem
-texto_usuario = st.chat_input('Digite sua mensagem') 
-
-for mensagem in st.session_state['lista_mensagens']:
-    role = mensagem['role']
-    content = mensagem['content']
-    st.chat_message(role).write(content)
+texto_usuario = st.chat_input("Digite sua mensagem")
 
 if texto_usuario:
-    st.chat_message('user').write(texto_usuario)
-    mensagem_usuario = {'role':'user', 'content':texto_usuario}
-    st.session_state['lista_mensagens'].append(mensagem_usuario)
+    st.chat_message("user").write(texto_usuario)
+    st.session_state["lista_mensagens"].append({"role": "user", "content": texto_usuario})
 
-    #Resposta da IA
-    resposta_ia = modelo_ia.chat.completions.create(
-        messages= st.session_state['lista_mensagens'],
-        model= 'gpt-4o'
-    )
-    
-    texto_resposta_ia = resposta_ia.choices[0].message.content
-
-    st.chat_message('assistant').write(texto_resposta_ia)
-    mensagem_ia = {'role':'assistant', 'content':texto_resposta_ia}
-    st.session_state['lista_mensagens'].append(mensagem_ia)
-
-
-
- 
+    try:
+        with st.spinner("Pensando..."):
+            resposta = cliente.chat.completions.create(
+                model=MODELO,
+                messages=st.session_state["lista_mensagens"],
+            )
+        texto_resposta = resposta.choices[0].message.content
+    except Exception as erro:
+        # Descarta a pergunta que ficou sem resposta, para o histórico não ficar inconsistente
+        st.session_state["lista_mensagens"].pop()
+        st.error(
+            "Não foi possível obter a resposta da IA. Verifique a chave da API, os créditos da "
+            f"conta e a conexão com a internet.\n\nDetalhe: {type(erro).__name__}"
+        )
+    else:
+        st.chat_message("assistant").write(texto_resposta)
+        st.session_state["lista_mensagens"].append({"role": "assistant", "content": texto_resposta})
